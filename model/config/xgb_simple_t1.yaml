@@ -1,0 +1,9 @@
+dataset_name: '/deepia/inutero/efemeris/data/efemeris_text/simple/datasets/all_txt_presc_t1_en'
+model_type: 'xgb'
+n_trials: 250
+text_column: 'text'
+label_column: 'labels'
+balance_data: false
+balance_method: ''
+output_dir: '/deepia/inutero/efemeris/expes/g1_simple'
+random_state: 42

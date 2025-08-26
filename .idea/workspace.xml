@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="SELECTIVE" />
+  </component>
+  <component name="ChangeListManager">
+    <list default="true" id="6db61ff7-a8da-481f-b200-117fb3243028" name="Changes" comment="">
+      <change afterPath="$PROJECT_DIR$/.idea/.gitignore" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/code_final.iml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/deployment.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/inspectionProfiles/profiles_settings.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/misc.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/modules.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/vcs.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/data/01_processing_tables.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/data/02_prepare_splits.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/data/03_create_datasets.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/environment.yml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/biobert_2e-4.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/biobert_2e-5.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/biobert_2e-6.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/biobert_2e-7.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/biobert_simple_t1_2e-4.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/biobert_simple_t1_2e-5.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/biobert_simple_t1_2e-6.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/biobert_simple_t1_2e-7.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/biobert_t3_2e-4.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/biobert_t3_2e-5.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/biobert_t3_2e-6.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/biobert_t3_2e-7.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/lgb.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/lgb_simple_t1.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/lgb_t3.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/llama3_2e-5.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/lr.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/lr_simple_t1.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/lr_t3.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/modernbert_1e-3.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/modernbert_1e-4.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/modernbert_2e-4.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/modernbert_2e-5.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/modernbert_2e-6.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/modernbert_2e-7.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/modernbert_5e-4.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/modernbert_simple_t1_2e-4.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/modernbert_simple_t1_2e-5.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/modernbert_simple_t1_2e-6.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/modernbert_simple_t1_2e-7.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/modernbert_t3_2e-4.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/modernbert_t3_2e-5.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/modernbert_t3_2e-6.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/modernbert_t3_2e-7.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/rf.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/xgb.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/xgb_simple_t1.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/config/xgb_t3.yaml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/evaluation_utils.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/generation1.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/generation2.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/model/generation3.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/readme.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/requirements.txt" afterDir="false" />
+    </list>
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="FileTemplateManagerImpl">
+    <option name="RECENT_TEMPLATES">
+      <list>
+        <option value="Python Script" />
+      </list>
+    </option>
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="ProjectColorInfo">{
+  &quot;associatedIndex&quot;: 1
+}</component>
+  <component name="ProjectId" id="31VcmsxyW2ds9VoMjBlkOiHDRHD" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "SHARE_PROJECT_CONFIGURATION_FILES": "true",
+    "git-widget-placeholder": "main",
+    "junie.onboarding.icon.badge.shown": "true",
+    "last_opened_file_path": "/home/jlovonme/projects/inutero/livrable_v0",
+    "node.js.detected.package.eslint": "true",
+    "node.js.detected.package.tslint": "true",
+    "node.js.selected.package.eslint": "(autodetect)",
+    "node.js.selected.package.tslint": "(autodetect)",
+    "nodejs_package_manager_path": "npm",
+    "to.speed.mode.migration.done": "true",
+    "vue.rearranger.settings.migration": "true"
+  }
+}]]></component>
+  <component name="RecentsManager">
+    <key name="MoveFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$/model" />
+    </key>
+  </component>
+  <component name="SharedIndexes">
+    <attachedChunks>
+      <set>
+        <option value="bundled-js-predefined-d6986cc7102b-e03c56caf84a-JavaScript-PY-252.23892.515" />
+        <option value="bundled-python-sdk-7e47963ff851-f0eec537fc84-com.jetbrains.pycharm.pro.sharedIndexes.bundled-PY-252.23892.515" />
+      </set>
+    </attachedChunks>
+  </component>
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="Default task">
+      <changelist id="6db61ff7-a8da-481f-b200-117fb3243028" name="Changes" comment="" />
+      <created>1755612842799</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1755612842799</updated>
+      <workItem from="1755612843875" duration="37573000" />
+      <workItem from="1755761800499" duration="9811000" />
+      <workItem from="1755848447051" duration="7252000" />
+      <workItem from="1756109682920" duration="13640000" />
+      <workItem from="1756133727472" duration="173000" />
+      <workItem from="1756137620230" duration="3311000" />
+      <workItem from="1756195686167" duration="313000" />
+      <workItem from="1756196230021" duration="1307000" />
+    </task>
+    <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
+  </component>
+</project>
