@@ -28,7 +28,7 @@ Le projet InuTERO vise à exploiter les récentes avancées en traitement automa
 
 Deux défis principaux se posent lors de l'adaptation de ces modèles au cas EFEMERIS. Premièrement, EFEMERIS est principalement tabulaire, alors que les modèles NLP sont conçus pour des entrées de texte brut, nécessitant des stratégies de transformation des données. Deuxièmement, le domaine médical utilise un langage spécialisé, en particulier au niveau des prescriptions, avec des codes et des mesures qui ne sont pas bien représentés dans les modèles linguistiques généraux. 
 
-Pour répondre au défi de conversion tabulaire-texte, nous avons commencé par analyser et nettoyer les données, étudier les types de malformations et effectuer une curation des caractéristiques avec la supervision d'experts du domaine afin d'éviter l'introduction de bruit dans la tâche de classification. Compte tenu de la nature privée d'EFEMERIS, nous avons validé nos approches de sérialisation à l'aide de l'ensemble de données publiques MIMIC [(article CL4Health 2024)](https://aclanthology.org/2024.cl4health-1.23/),   où nous avons testé plusieurs méthodes de conversion tableau-texte abordant divers défis des données tabulaires incluant l'hétérogénéité des caractéristiques, les variables longitudinales, et la haute dimensionnalité [(article ECIR 2025)](https://link.springer.com/chapter/10.1007/978-3-031-88711-6_10). Ces expériences préliminaires ont démontré la supériorité des modèles basés sur des transformateurs par rapport aux approches traditionnelles, car ils éliminent le besoin de prétraitement complexe, de filtrage des caractéristiques et de normalisation généralement requis par les méthodes conventionnelles. Nous avons ensuite analysé différentes granularités de caractéristiques pour la sérialisation afin de déterminer les stratégies optimales pour les modèles basés sur le texte.
+Pour répondre au défi de conversion tabulaire-texte, nous avons commencé par analyser et nettoyer les données, étudier les types de malformations et effectuer une curation des caractéristiques avec la supervision d'experts du domaine afin d'éviter l'introduction de bruit dans la tâche de classification. Compte tenu de la nature privée d'EFEMERIS, nous avons validé nos approches de sérialisation à l'aide de l'ensemble de données publiques MIMIC [(article)](https://aclanthology.org/2024.cl4health-1.23/),   où nous avons testé plusieurs méthodes de conversion tableau-texte abordant divers défis des données tabulaires incluant l'hétérogénéité des caractéristiques, les variables longitudinales, et la haute dimensionnalité [(article)](https://link.springer.com/chapter/10.1007/978-3-031-88711-6_10). Ces expériences préliminaires ont démontré la supériorité des modèles basés sur des transformateurs par rapport aux approches traditionnelles, car ils éliminent le besoin de prétraitement complexe, de filtrage des caractéristiques et de normalisation généralement requis par les méthodes conventionnelles. Nous avons ensuite analysé différentes granularités de caractéristiques pour la sérialisation afin de déterminer les stratégies optimales pour les modèles basés sur le texte.
 
 Pour le défi du langage spécialisé au domaine, nous avons exploré l'ajustement fin de divers modèles basés sur des transformateurs en utilisant des couches de classification positionnées après la projection du token CLS pour les modèles encodeurs et du token EOS pour les modèles décodeurs. Nous avons employé des approches QLoRA pour optimiser les ressources computationnelles tout en suivant les pratiques établies pour la classification basée sur les transformateurs. Cette stratégie d'ajustement fin permet aux modèles de s'adapter au vocabulaire médical spécialisé et aux patterns de prescription présents dans la base EFEMERIS tout en maintenant l'efficacité computationnelle.
 
@@ -257,57 +257,7 @@ Configuration : Chaque fichier YAML définit les hyperparamètres pour l'entraî
 
 Ouvert aux propositions et issues.
 
-
 ## License :
 
 Apache 2.0
 
-
-## Publications liées au projet :
-
-ECIR 2025 - Article long
-```
-@inproceedings{lovon2025evaluating,
-  title={Evaluating LLM Abilities to Understand Tabular Electronic Health Records: A Comprehensive Study of Patient Data Extraction and Retrieval},
-  author={Lov{\'o}n-Melgarejo, Jes{\'u}s and Mouysset, Martin and Oleiwan, Jo and Moreno, Jose G and Damase-Michel, Christine and Tamine, Lynda},
-  booktitle={European Conference on Information Retrieval},
-  pages={153--168},
-  year={2025}
-}
-```
-
-
-CL4Health 2025 - Atélier
-```
-@inproceedings{moreno2025patientdx,
-  title={PatientDx: Merging Large Language Models for Protecting Data-Privacy in Healthcare},
-  author={Moreno, Jos{\'e} G and Lov{\'o}n-Melgarejo, Jes{\'u}s and Robin-Charlet, M’rick and Damase-Michel, Christine and Tamine, Lynda},
-  booktitle={Proceedings of the Second Workshop on Patient-Oriented Language Processing (CL4Health)},
-  pages={1--11},
-  year={2025}
-}
-```
-
-
-CL4Health 2024 - Atélier
-```
-@inproceedings{lovon2024revisiting,
-  title={Revisiting the MIMIC-IV Benchmark: Experiments Using Language Models for Electronic Health Records},
-  author={Lov{\'o}n-Melgarejo, Jes{\'u}s and Ben-Haddi, Thouria and Di Scala, Jules and Moreno, Jos{\'e} G and Tamine, Lynda},
-  booktitle={Proceedings of the First Workshop on Patient-Oriented Language Processing (CL4Health)@ LREC-COLING 2024},
-  pages={189--196},
-  year={2024}
-}
-```
-
-
-ECIR 2024 - Démonstration
-```
-@inproceedings{maachou2024eval,
-  title={eval-rationales: An End-to-End Toolkit to Explain and Evaluate Transformers-Based Models},
-  author={Maachou, Khalil and Lov{\'o}n-Melgarejo, Jes{\'u}s and Moreno, Jose G and Tamine, Lynda},
-  booktitle={European Conference on Information Retrieval},
-  pages={212--217},
-  year={2024}
-}
-```
