@@ -151,17 +151,20 @@ class DataProcessor:
                 continue
 
             split_dataset = dataset[split]
-            texts = list(split_dataset[self.config.text_column])
+            # texts = list(split_dataset[self.config.text_column])
+            # Check for none
+            texts = [text if text is not None else "No prescriptions."
+                     for text in split_dataset[self.config.text_column]]
             labels = np.array(split_dataset[self.config.label_column])
 
-            # Balance training data if requested
-            if split == 'train' and self.config.balance_data:
-                print(f"Balancing training data using {self.config.balance_method}")
-                texts, labels = dataset_utils.balance_dataset(
-                    texts, labels, method=self.config.balance_method,
-                    random_state=self.config.random_state
-                )
-                print(f"After balancing: {len(texts)} samples")
+            # # Balance training data if requested
+            # if split == 'train' and self.config.balance_data:
+            #     print(f"Balancing training data using {self.config.balance_method}")
+            #     texts, labels = dataset_utils.balance_dataset(
+            #         texts, labels, method=self.config.balance_method,
+            #         random_state=self.config.random_state
+            #     )
+            #     print(f"After balancing: {len(texts)} samples")
 
             # Create dataset
             prepared_data[split] = self.fast_tokenize(texts, labels, split)
@@ -608,5 +611,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-# Usage : ts -G 1 python generation2.py config/biobert_2e-5.yaml

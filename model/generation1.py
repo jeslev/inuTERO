@@ -74,7 +74,7 @@ class BaseMLTrainer:
 
         # Suppress optuna logs for cleaner output
         optuna.logging.set_verbosity(optuna.logging.WARNING)
-        study.optimize(objective, n_trials=self.config.n_trials, show_progress_bar=True, n_jobs=4)
+        study.optimize(objective, n_trials=self.config.n_trials, show_progress_bar=True, n_jobs=24)
 
         return self._train_best_model(study.best_params, X_train, y_train)
 

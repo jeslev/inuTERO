@@ -22,8 +22,149 @@ logger = logging.getLogger(__name__)
 @dataclass
 class SplittingConfig:
     """Configuration class for EFEMERIS data splitting and analysis."""
-    root_db: str = '/path/to/efemeris'
-    root_new_db: str = '/path/to/text_efemeris'
+    root_db: str = '/deepia/inutero/efemeris/data/EFEMERIS IRIT'
+    root_new_db: str = '/deepia/inutero/efemeris/data/efemeris_text'
+
+    # Splitting parameters
+    test_size: float = 0.2
+    dev_ratio: float = 0.5  # ratio of temp data to use for dev (rest goes to test)
+    random_state: int = 42
+    stratify_column: str = 'MALFO_MAJ'
+
+    # Language and trimester settings
+    languages: List[str] = field(default_factory=lambda: ['en'])
+    trimesters: List[int] = field(default_factory=lambda: [1, 3])
+
+    # File paths
+    files: Dict[str, str] = field(default_factory=lambda: {
+        'malformation': 'malformation.csv',
+        'profile': 'txt_profilegeo_{lang}.csv',
+        'prescription_t{trim}': 'cleaned_txt_prescriptions_t{trim}_{lang}.csv',
+        'hospitalization_t{trim}': 'cleaned_txt_hosp_t{trim}_{lang}.csv'
+    })
+
+    # CSV reading parameters
+    csv_params: Dict[str, Any] = field(default_factory=lambda: {
+        'sep': ';',
+        'encoding': 'ISO-8859-1',
+        'decimal': ','
+    })
+
+    # Output configurations
+    variation_names: List[str] = field(default_factory=lambda: ['all', 'only_hosp'])
+    output_formats: List[str] = field(default_factory=lambda: ['txt_presc_t{trim}', 'txt_presc_hosp_t{trim}'])
+
+    @classmethod
+    def from_yaml(cls, filepath: str) -> 'SplittingConfig':
+        """Load configuration from YAML file."""
+        with open(filepath, 'r') as f:
+            data = yaml.safe_load(f)
+        return cls(**data)
+
+
+class BaseDataHandler(ABC):
+    """Abstract base class for data handlers."""
+
+    def __init__(self, config: SplittingConfig):
+        self.config = config
+        self.logger = logging.getLogger(self.__class__.__name__)
+
+    def read_csv(self, filename: str, dtypes: Optional[Dict] = None) -> pd.DataFrame:
+        """Read CSV file with error handling and validation."""
+        if not os.path.isabs(filename):
+            filepath = Path(self.config.root_new_db) / filename
+        else:
+            filepath = Path(filename)
+
+        if not filepath.exists():
+            # Try parent directory of root_new_db as fallback
+            parent_path = Path(self.config.root_new_db).parent / Path(filename).name
+            if parent_path.exists():
+                filepath = parent_path
+            else:
+                # Try root_db as final fallback
+                root_db_path = Path(self.config.root_db) / Path(filename).name
+                if root_db_path.exists():
+                    filepath = root_db_path
+
+        if not filepath.exists():
+            # Try root_db as fallback
+            filepath = Path(self.config.root_db) / Path(filename).name
+
+
+
+        if not filepath.exists():
+            raise FileNotFoundError(f"File not found: {filename}")
+
+        try:
+            df = pd.read_csv(
+                filepath,
+                dtype=dtypes,
+                **self.config.csv_params
+            )
+            self.logger.info(f"Successfully loaded {filename}: {df.shape}")
+            return df
+        except Exception as e:
+            self.logger.error(f"Error reading {filename}: {e}")
+            raise
+
+
+class MalformationProcessor(BaseDataHandler):
+    """Processor for malformation data."""
+
+    def __init__(self, config: SplittingConfig):
+        super().__init__(config)
+        self.dtypes = {
+            'ID': 'Int64',
+            'CODE_ICD': str,
+            'NIVEAU': 'Int64'
+        }
+
+    def process(self) -> pd.DataFrame:
+        """Process malformation data."""
+        df = self.read_csv(self.config.files['malformation'], self.dtypes)
+
+        # Group by ID and take max level (major malformation takes precedence)
+        df_grouped = df.groupby('ID').max()
+
+        # Convert minor malformations (level 2) to no malformation (level 0)
+        df_grouped.loc[df_grouped['NIVEAU'] == 2, 'NIVEAU'] = 0
+
+        # Rename column for clarity
+        df_grouped.rename(columns={'NIVEAU': 'MALFO_MAJ'}, inplace=True)
+        df_grouped.drop(columns=['CODE_ICD'], inplace=True, errors='ignore')
+
+        self.logger.info(f"Processed malformation data: {df_grouped.shape}")
+        return df_grouped
+
+
+
+import pandas as pd
+import numpy as np
+import os
+import logging
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple, Callable, Any
+from dataclasses import dataclass, field
+from abc import ABC, abstractmethod
+from collections import Counter
+import yaml
+from tqdm import tqdm
+from sklearn.model_selection import train_test_split
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class SplittingConfig:
+    """Configuration class for EFEMERIS data splitting and analysis."""
+    root_db: str = '/deepia/inutero/efemeris/data/EFEMERIS IRIT'
+    root_new_db: str = '/deepia/inutero/efemeris/data/efemeris_text'
 
     # Splitting parameters
     test_size: float = 0.2

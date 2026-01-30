@@ -1,7 +1,7 @@
 """
 Script to create the EFEMERIS dataset.
 - We filter out multiple pregnancies
-- We filter out hospitalizations related to malformations
+- We filter out prescriptions in specific time window
 """
 
 import pandas as pd
@@ -15,7 +15,8 @@ from abc import ABC, abstractmethod
 from collections import Counter
 import yaml
 from tqdm import tqdm
-
+import re
+import pickle
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
@@ -24,11 +25,213 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+teratogenes = set(['TESTOSTERONE', 'MISOPROSTOL', 'MYCOPHENOLIC ACID', 'ISOTRETINOIN', 'DANAZOL', 'VALPROIC ACID',
+                   'METHOTREXATE', 'ACITRETIN', 'ALITRETINOIN',
+                   'CARBAMAZEPINE', 'WARFARIN',  'TOPIRAMATE', 'LITHIUM', 'CARBIMAZOLE', 'FLUINDIONE', 'ACENOCOUMAROL', 'PHENOBARBITAL',
+                   'ALLOPURINOL', 'TRIMETHOPRIM', 'FLUCONAZOLE', 'TOCTINO', 'CONTRACNE'])
+
+
+top_atc_correlations = 'top_270_atc_correlations.txt'
+features_method_basepath = '/deepia/inutero/efemeris/data/efemeris_journal/{feature}/2g_full_all_feature_names_{percentage}.pkl'
+
+
+PHARMA_ABBREV_DICT = {
+    # Dosage forms - Tablets/Pills
+    'CPR': 'TABLET',
+    'COMP': 'TABLET',
+    'COMPR': 'TABLET',
+    'COMPRI': 'TABLET',
+    'COMPRIME': 'TABLET',
+    'TB': 'TABLET',
+    'TB80': 'TABLET',
+    'GELULE': 'CAPSULE',
+    'CAPS': 'CAPSULE',
+    'CAPSULE': 'CAPSULE',
+    'LYO': 'LYOPHILISATE',
+    'LYOC': 'LYOPHILISATE',
+    'LYOPHI': 'LYOPHILISATE',
+    'LYOPHILISATE': 'LYOPHILISATE',
+    'SUBL': 'SUBLINGUAL',
+    'PELL': 'FILM COATED TABLET',
+    'ORODISP': 'ORODISPERSIBLE TABLET',
+
+    # Dosage forms - Liquids
+    'SOL': 'SOLUTION',
+    'SUSP': 'SUSPENSION',
+    'SIRO': 'SYRUP',
+    'SIROP': 'SYRUP',
+    'SIR': 'SYRUP',
+    'AMP': 'AMPOULE',
+    'FL': 'BOTTLE',
+    'FLAC': 'BOTTLE',
+    'FLACON': 'BOTTLE',
+    'BOUT': 'BOTTLE',
+    'GTT': 'DROPS',
+    'GOUTTES': 'DROPS',
+    'DROP': 'DROPS',
+    'BUV': 'DRINKABLE',
+    'BOIR': 'DRINKABLE',
+    'EMULS': 'EMULSION',
+    'EMULSION': 'EMULSION',
+
+    # Dosage forms - Injectable
+    'INJ': 'INJECTION',
+    'INJECTABLE': 'INJECTION',
+    'PERF': 'INFUSION',
+    'PERFUSION': 'INFUSION',
+    'SER': 'SYRINGE',
+    'SERINGUE': 'SYRINGE',
+    'IV': 'INTRAVENOUS',
+    'IM': 'INTRAMUSCULAR',
+    'SC': 'SUBCUTANEOUS',
+    'SQ': 'SUBCUTANEOUS',
+
+    # Dosage forms - Topical
+    'POM': 'OINTMENT',
+    'POMMADE': 'OINTMENT',
+    'OINTMENT': 'OINTMENT',
+    'CRE': 'CREAM',
+    'CREME': 'CREAM',
+    'COLLYRE': 'EYE DROPS',
+    'OV': 'OVULE',
+    'OVA': 'OVULE',
+    'OVULE': 'VAGINAL SUPPOSITORY',
+    'SUPP': 'SUPPOSITORY',
+    'SUPPO': 'SUPPOSITORY',
+    'TUBE': 'TUBE',
+
+    # Dosage forms - Inhalation
+    'PULV': 'SPRAY',
+    'AEROSOL': 'AEROSOL',
+    'INH': 'INHALER',
+    'INHAL': 'INHALER',
+    'NEB': 'NEBULIZER',
+    'TURBUHALER': 'TURBUHALER',
+    'DISKUS': 'DISKUS',
+    'FLEXPEN': 'FLEXPEN',
+
+    # Body parts/Application sites
+    'NASALE': 'NASAL',
+    'NAS': 'NASAL',
+    'GYNO': 'GYNECOLOGICAL',
+    'OPH': 'OPHTHALMIC',
+    'EYE': 'OPHTHALMIC',
+    'EAR': 'AURICULAR',
+    'RECTAL': 'RECTAL',
+    'PR': 'RECTAL',
+
+    # Units - Concentration/Activity (DO NOT include mg, g, ml, l, microg, etc.)
+    'UI': 'IU',
+    'IU': 'IU',
+    'MUI': 'MILLION IU',
+    'UNITE': 'UNIT',
+    'U': 'UNIT',
+    'PCT': 'PERCENT',
+    'POUR': 'PERCENT',
+    'MICROGRAMS': 'MICROGRAMS',  # Keep full word
+
+    # Dosage forms - Powder/Granules
+    'PDR': 'POWDER',
+    'POUDRE': 'POWDER',
+    'GRAN': 'GRANULES',
+    'GRANULE': 'GRANULES',
+    'GRANULES': 'GRANULES',
+    'GRLS': 'GRANULES',
+    'SACH': 'SACHET',
+    'SACHET': 'SACHET',
+
+    # Routes of administration
+    'PO': 'ORAL',
+    'ORAL': 'ORAL',
+    'BUCC': 'BUCCAL',
+    'RECT': 'RECTAL',
+    'VAGIN': 'VAGINAL',
+    'AURIC': 'AURICULAR',
+    'OCUL': 'OCULAR',
+    'DERM': 'DERMAL',
+    'TRANSDERM': 'TRANSDERMAL',
+    'LOCAL': 'TOPICAL',
+    'APPLIED': 'TOPICAL',
+
+    # Duration/Release
+    'LP': 'ER',
+    'LI': 'IR',
+    'RETARD': 'SR',
+    'MODIF': 'MR',
+
+    # Packaging
+    'BT': 'BOX',
+    'BOITE': 'BOX',
+    'BOX': 'BOX',
+    'POCH': 'POUCH',
+    'PLAQ': 'BLISTER',
+    'BAG': 'BAG',
+    'BGA': 'BAG',
+    'BGR': 'BAG',
+    'BDB': 'BAG',
+    'BU': 'UNIT BOX',
+    'DOSE': 'UNIT DOSE',
+    'SINGLE': 'SINGLE DOSE',
+
+    # Miscellaneous
+    'ADH': 'ADHESIVE',
+    'EFFERV': 'EFFERVESCENT',
+    'EFF': 'EFFERVESCENT',
+    'MAST': 'CHEWABLE',
+    'GASTRO': 'GASTRO RESISTANT',
+    'EXC': 'EXCIPIENT',
+    'S/S': 'SUGAR FREE',
+    'SS': 'SUGAR FREE',
+
+    # Special formulations
+    'TVC': 'VAGINAL TABLET',
+    'TVS': 'VAGINAL SUPPOSITORY',
+}
+
+def read_list_from_text(file_path):
+    """Read a text file and return a list (one element per line)."""
+    with open(file_path, 'r', encoding='utf-8') as file:
+        return [line.strip() for line in file.readlines()]
+
+
+
+def normalize_pharmaceutical_string(text, abbrev_dict=PHARMA_ABBREV_DICT):
+    """
+    Complete normalization pipeline:
+    1. Separate numbers from letters (120MG -> 120 MG)
+    2. Replace French abbreviations with English terms
+    3. Preserve measurement units (mg, g, ml, l, microg)
+
+    Args:
+        text: Input string (e.g., "DOLIPRANE 500MG CPR")
+        abbrev_dict: Dictionary of abbreviations
+
+    Returns:
+        Normalized string
+    """
+    # Step 1: Separate numbers and letters
+    separated = re.sub(r'(\d)([A-Za-z])', r'\1 \2', text) # First, handle number followed by letter
+    separated = re.sub(r'([A-Za-z])(\d)', r'\1 \2', separated) # Then, handle letter followed by number (but preserve / and -)
+    # Step 2: Split into tokens
+    tokens = separated.split()
+
+    # Step 3: Replace abbreviations (but not measurement units or drug names)
+    normalized_tokens = []
+    for token in tokens:
+        # Check if token is in dictionary
+        if token in abbrev_dict:
+            normalized_tokens.append(abbrev_dict[token])
+        else:
+            # Keep original (could be drug name, measurement, number, etc.)
+            normalized_tokens.append(token)
+
+    return ' '.join(normalized_tokens).title()
+
 @dataclass
 class Config:
     """Configuration class for EFEMERIS data processing."""
-    root_db: str = '/path/to/efemeris'
-    output_path: str = '/path/to/text_efemeris'
+    root_db: str = '/deepia/inutero/efemeris/data/EFEMERIS IRIT'
+    output_path: str = '/deepia/inutero/efemeris/data/efemeris_text_journal'
 
     # Processing mode: 'standard' or 'simple'
     processing_mode: str = 'standard'  # 'standard' for original, 'simple' for simplified
@@ -64,12 +267,13 @@ class Config:
     simple_languages: List[str] = field(default_factory=lambda: ['en'])  # Only English for Simple
     simple_trimesters: List[int] = field(default_factory=lambda: [1, 3])  # Only t1 and t3
     simple_profile_columns: List[str] = field(default_factory=lambda: [
-        'SEXE', 'AGE', 'DIAB_GESTA', 'ALCOOL', 'TABAC'
-    ])
+        'SEXE', 'AGE', 'DIAB_GESTA', 'ALCOOL', 'TABAC', 'ALD', 'ATCD_DIABETE', 'HTA_TOT', 'GESTITE', 'DIABETE_PRESC'])
+
     simple_prescription_columns: List[str] = field(default_factory=lambda: [
         'NOM', 'CIP', 'LIBELLE_FORME', 'LIBELLE_ATC'
     ])
     process_hospitalizations: bool = True  # Set to False for Simple mode
+    feature_methods: List[str] = None
 
     @classmethod
     def from_yaml(cls, filepath: str) -> 'Config':
@@ -78,16 +282,19 @@ class Config:
             data = yaml.safe_load(f)
         return cls(**data)
 
+
     @classmethod
     def for_simple(cls, **overrides) -> 'Config':
         """Create configuration for simple format, skipping detailed information."""
         simple_config = {
             'processing_mode': 'simple',
             'simple_languages': ['en'],
-            'simple_trimesters': [1, 3],
+            'feature_methods': [],
+            # 'simple_trimesters': [-1, -2, -3, 1],#, 3], # We add the 'window' config, use to filtered prescription between -14/97 days
+            'simple_trimesters': [-3, -4], # We add the 'window' config, use to filtered prescription between -30/97 days
             'process_hospitalizations': False,
-            'simple_profile_columns': ['SEXE', 'AGE', 'DIAB_GESTA', 'ALCOOL', 'TABAC'],
-            'simple_prescription_columns': ['NOM', 'CIP', 'LIBELLE_FORME', 'LIBELLE_ATC']
+            'simple_profile_columns': ['SEXE', 'AGE', 'ALCOOL', 'TABAC', 'GESTITE', 'HTA_TOT', 'ATCD_DIABETE', 'DIAB_GESTA', 'ALD', 'DENSITE_GEO','FDEP'],
+            'simple_prescription_columns': ['DELAI_PRESCRIPTION_SA', 'NOM', 'CIP', 'LIBELLE_ATC', ]
         }
         simple_config.update(overrides)
         return cls(**simple_config)
@@ -239,7 +446,7 @@ class PrescriptionProcessor(DataProcessor):
             def map_atc(specialite):
                 if specialite in atc_dict:
                     if specialite in ['TOCTINO', 'CONTRACNE']:
-                        return ''
+                        return specialite
                     try:
                         return ', '.join(atc_dict[specialite])
                     except Exception as e:
@@ -358,34 +565,32 @@ class TextTemplateManager:
             },
             'profile_simple': {
                 'SEXE': lambda
-                    x: f"The fœtus is {'female' if x == 'F' else 'male' if x == 'M' else 'of unknown gender'}",
-                'AGE': lambda x: f"Mother age: {int(x)}",
-                'DIAB_GESTA': lambda x: "Gestational diabetes: yes" if (not pd.isna(x)) and (
-                            int(x) == 1) else "Gestational diabetes: no",
-                'ALD': lambda x: "The patient has a long-term illness" if (not pd.isna(x)) and (
-                            int(x) == 1) else "The patient does not have a long-term illness" if (not pd.isna(x)) and (
-                            int(x) == 0) else "No long-term illness known",
-                'ATCD_DIABETE': lambda x: "The patient has a history of diabetes" if (not pd.isna(x)) and (
-                            int(x) == 1) else "The patient does not have a history of diabetes",
-                'ALCOOL': lambda x: "Drink alcohol: yes" if int(x) == 1 else "Drink alcohol: no",
-                'TABAC': lambda x: "Smoke: yes" if int(x) == 1 else "Smoke: no",
-                'HTA_TOT': lambda x: "The patient has hypertension" if (not pd.isna(x)) and (
-                            int(x) == 1) else "The patient does not have hypertension",
+                    # x: f"The fœtus is {'female' if x == 'F' else 'male' if x == 'M' else 'of unknown gender'}",
+                    x: f"- Fetal gender: {'female' if x == 'F' else 'male' if x == 'M' else 'of unknown'}",
+                'AGE': lambda x: f"- Age: {int(x)}",
+                'DIAB_GESTA': lambda x: "- Gestational diabetes: yes" if (not pd.isna(x)) and (
+                            int(x) == 1) else "- Gestational diabetes: no",
+                'ALD': lambda x: "- Long-term illness: yes" if (not pd.isna(x)) and (
+                            int(x) == 1) else "- Long-term illness: no" if (not pd.isna(x)) and (
+                            int(x) == 0) else "- Long-term illness: no",
+                'ATCD_DIABETE': lambda x: "- History of diabetes: yes" if (not pd.isna(x)) and (
+                            int(x) == 1) else "- History of diabetes: no",
+                'ALCOOL': lambda x: "- Drink alcohol: yes" if int(x) == 1 else "- Drink alcohol: no",
+                'TABAC': lambda x: "- Smoke: yes" if int(x) == 1 else "- Smoke: no",
+                'HTA_TOT': lambda x: "- Hypertension: yes" if (not pd.isna(x)) and (
+                            int(x) == 1) else "- Hypertension: no",
                 'GESTITE': lambda
-                    x: f"This is the patient's {x}{'st' if x == 1 else 'nd' if x == 2 else 'rd' if x == 3 else 'th'} pregnancy" if (
-                                                                                                                                       not pd.isna(
-                                                                                                                                           x)) and (
-                                                                                                                                               int(x) > 0) else "",
-                'DIABETE_PRESC': lambda x: "The patient is prescribed diabetes medication" if (not pd.isna(x)) and (
-                            int(x) == 1) else "The patient is not prescribed diabetes medication",
+                    x: f"- Pregnancy: {int(x)}{('st' if int(x) == 1 else 'nd' if int(x) == 2 else 'rd' if int(x) == 3 else 'th')}" if ( not pd.isna(x)) and int(x) > 0 else "",
+
+                'DIABETE_PRESC': lambda x: "- Prescribed diabetes medication: yes" if (not pd.isna(x)) and (
+                            int(x) == 1) else "- Prescribed diabetes medication: no",
                 'CMUACS': lambda x: "The patient is covered by CMU/ACS health insurance" if (not pd.isna(x)) and (
                             int(x) == 1) else "The patient is not covered by CMU/ACS health insurance",
-                'FDEP': lambda x: f"The socio-economic index (FDEP) is {x}" if str(x) != 'nan' else "",
+                'FDEP': lambda x: f"- Socio-economic index (FDEP): {x}" if str(x) != 'nan' else "",
                 'DENSITE_GEO': lambda
-                    x: f"The patient lives in an area classified as {self._get_density_label('en', x)}" if pd.notna(
-                    x) else "",
+                    x: f"- Residential density: {self._get_density_label('en', x)}" if pd.notna(x) else "",
                 'POP': lambda
-                    x: f'The patient lives in an area with a population density between {x.replace("a ", "and ").replace("et plus", "and more").replace("de", "").replace("à", "and")} inhabitants per square kilometer' if (
+                    x: f'note: lives in an area with a population density between {x.replace("a ", "and ").replace("et plus", "and more").replace("de", "").replace("à", "and")} inhabitants per square kilometer' if (
                             str(x) != 'nan' and pd.notna(x)) else "",
                 'NB_JOURS_DEB': lambda x: f"The pregnancy started {x} days after the last period",
             },
@@ -404,14 +609,25 @@ class TextTemplateManager:
                 'LIBELLE_SPECIALITE': lambda x: f"Prescribed by the {x}" if pd.notna(x) else "",
             },
             'prescription_simple': {
-                'NOM': lambda x: f"{x}" if pd.notna(x) else "",
-                'CIP': lambda x: f"CIP {x.split('.')[0]}" if pd.notna(x) else "",
+                'NOM': lambda x: f"Drug: {normalize_pharmaceutical_string(x)}" if pd.notna(x) else "",
+                'CIP': lambda x: f"CIP: {x.split('.')[0]}" if pd.notna(x) else "",
                 'LIBELLE_FORME': lambda x: f"As {x.lower()}" if pd.notna(x) else "",
                 'SPECIALITE': lambda x: f"The specialty is {x.lower().title()}" if pd.notna(x) else "",
-                'LIBELLE_ATC': lambda x: f"The active principle(s) are {x}" if pd.notna(x) else "",
+                # 'LIBELLE_ATC': lambda x: f"The active principle(s) are {x}" if pd.notna(x) else "",
+                'LIBELLE_ATC': lambda x: (
+                    (
+                        f"Active principle{'s' if len([m for m in str(x).split(',') if m.strip()]) > 1 else ''}: "
+                        f"{', '.join(m.strip().capitalize() for m in str(x).split(',') if m.strip())}"
+                    )
+                    + (
+                        " - associated to teratogenic risk"
+                        if any(m.strip() in teratogenes for m in str(x).split(',') if m.strip())
+                        else ""
+                    )
+                ) if pd.notna(x) and str(x).strip() else "",
                 'atc': lambda x: f"ATC {x}" if pd.notna(x) else "",
                 'QUANT': lambda x: f"{x} boxes prescribed" if pd.notna(x) else "At least 1 box was prescribed",
-                'DELAI_PRESCRIPTION_SA': lambda x: f"The dispensation was at the {x} th day" if pd.notna(x) else "",
+                'DELAI_PRESCRIPTION_SA': lambda x: f"At: {x}th day{' (before conception)' if int(x)<0 else ' (after conception)'}" if pd.notna(x) else "",
                 'PRESC_GROSSESSE_SA': lambda
                     x: f"The dispensation was made during pregnancy" if x == 1 else "The dispensation was made before pregnancy",
                 'TRIM_PRESCRIPTION_SA': lambda x: f"In trimester {x}" if x > 0 else "",
@@ -555,7 +771,7 @@ class TextGenerator:
                             sentences.append(text.strip())
                     except Exception as e:
                         self.logger.warning(f"Error processing {col} for row: {e}")
-            return ", ".join(sentences) + "\n" if sentences else "\n"
+            return "\n".join(sentences) + "\n" if sentences else "\n"
 
         result_df = pd.DataFrame({
             'MALFO_MAJEURE': df.get('MALFO_MAJEURE', pd.Series()),
@@ -571,6 +787,13 @@ class TextGenerator:
         """Generate prescription text from DataFrame."""
         if self.config.processing_mode == 'simple':
             return self._generate_prescription_text_simple(df, language, trimester)
+        else:
+            return self._generate_prescription_text_standard(df, language, trimester)
+
+    def generate_prescription_text_feature(self, df: pd.DataFrame, language: str, trimester: int = -1, ft_method = None, perc = 10) -> pd.DataFrame:
+        """Generate prescription text from DataFrame."""
+        if self.config.processing_mode == 'simple':
+            return self._generate_prescription_text_simple_method(df, language, trimester, ft_method, perc)
         else:
             return self._generate_prescription_text_standard(df, language, trimester)
 
@@ -649,11 +872,119 @@ class TextGenerator:
 
         return final_df
 
+    def _generate_prescription_text_simple_method(self, df: pd.DataFrame, language: str, trimester: int, ft_method=None, perc=None) -> pd.DataFrame:
+        """Generate simple-style prescription text with bullet points."""
+        templates = self.template_manager.get_templates(language, 'prescription_simple')
+
+        # Filter by trimester
+        filtered_df = self._filter_by_trimester(df, trimester)
+
+        # Filter by feature
+        if ft_method is not None and perc is not None:
+            # Read feature method
+            input_feature_file = features_method_basepath.format(feature=ft_method, percentage=perc,)
+            feature_names = None
+            with open(input_feature_file, 'rb') as f:
+                feature_names = pickle.load(f)
+
+            organo_codes = [re.search(r'EXPO_ORGANO_(.+)', x).group(1) for x in feature_names if
+                            x.startswith('EXPO_ORGANO_')]
+            t1_codes = [re.search(r'EXPO_T1_(.+)', x).group(1) for x in feature_names if x.startswith('EXPO_T1_')]
+
+            mask_organo = (
+                    filtered_df['atc'].isin(organo_codes)
+                    & (filtered_df['DELAI_PRESCRIPTION_SA'].between(14, 56))
+            )
+
+            mask_t1 = (
+                    filtered_df['atc'].isin(t1_codes)
+                    & (
+                            (filtered_df['DELAI_PRESCRIPTION_SA'].between(-30, 14)) |
+                            (filtered_df['DELAI_PRESCRIPTION_SA'].between(56, 97))
+                    )
+            )
+
+            filtered_df = filtered_df[mask_organo | mask_t1]
+        ## End filter features
+
+        # Use configured columns for simple mode
+        build_columns = self.config.simple_prescription_columns
+
+        def create_text(row):
+            sentences = []
+            for col in build_columns:
+                if col in row.index and col in templates:
+                    try:
+                        text = templates[col](row[col])
+                        if text and len(text.strip()) > 0:
+                            sentences.append(text)
+                    except Exception as e:
+                        self.logger.warning(f"Error processing {col} for row: {e}")
+            return ". ".join(sentences) + "." if sentences else ""
+
+        filtered_df_reset = filtered_df.reset_index()  # Clear index ambiguity
+        text_df = pd.DataFrame({
+            'NUM_GROSSESSE': filtered_df_reset['NUM_GROSSESSE'].values,
+            'DELAI_PRESCRIPTION_SA': filtered_df_reset['DELAI_PRESCRIPTION_SA'].values,
+            'txt': filtered_df_reset.apply(create_text, axis=1)
+        })
+
+        # Group by pregnancy and concatenate texts with bullet points (simple style)
+        final_df = (text_df.sort_values('DELAI_PRESCRIPTION_SA')
+                    .groupby('NUM_GROSSESSE')['txt']
+                    .agg(lambda x: "\n".join(f"- {item.strip()}" for item in x) + "\n")
+                    .reset_index())
+
+        return final_df
+
+
+
     def _filter_by_trimester(self, df: pd.DataFrame, trimester: int) -> pd.DataFrame:
         """Filter DataFrame by trimester."""
         if trimester == -1:
             # Window filter
-            return df[(df['DELAI_PRESCRIPTION_SA'] >= -31) & (df['DELAI_PRESCRIPTION_SA'] <= 97)]
+            return df[(df['DELAI_PRESCRIPTION_SA'] >= -14) & (df['DELAI_PRESCRIPTION_SA'] <= 97)]
+        if trimester == -2:
+            # consider previous windows + filtering top ATC codes
+            top_correlations = read_list_from_text(top_atc_correlations)
+            top_correlations_lower = [x.lower() for x in top_correlations]
+            tmp_df = df[df['atc'].str.lower().isin(top_correlations_lower)]
+            return tmp_df[(tmp_df['DELAI_PRESCRIPTION_SA'] >= -14) & (tmp_df['DELAI_PRESCRIPTION_SA'] <= 97)]
+        if trimester == -3:
+            # Window filter
+            return df[(df['DELAI_PRESCRIPTION_SA'] >= -30) & (df['DELAI_PRESCRIPTION_SA'] <= 97)]
+        if trimester == -4:
+            # consider previous windows + filtering top ATC codes
+            top_correlations = read_list_from_text(top_atc_correlations)
+            top_correlations_lower = [x.lower() for x in top_correlations]
+            tmp_df = df[df['atc'].str.lower().isin(top_correlations_lower)]
+            return tmp_df[(tmp_df['DELAI_PRESCRIPTION_SA'] >= -30) & (tmp_df['DELAI_PRESCRIPTION_SA'] <= 97)]
+        if trimester >= 40 and trimester < 70 :
+            t0 = [-30, -14, -7, 0]
+            tf = [0, 14, 56, 62, 69, 76, 83, 90, 97]
+            counter = 40
+            code_map = {}
+            for t_ini in t0:
+                for t_end in tf:
+                    if t_ini >= t_end:
+                        continue
+                    code_map[counter]= (t_ini, t_end)
+                    counter +=1
+            (ini_day, end_day) = code_map[trimester]
+            return df[(df['DELAI_PRESCRIPTION_SA'] >= ini_day) & (df['DELAI_PRESCRIPTION_SA'] <= end_day)]
+        if trimester >= 75:
+            t0 = [-30, -14, -7, 0]
+            tf = [21, 28, 35, 42, 49]
+            counter = 75
+            code_map = {}
+            for t_ini in t0:
+                for t_end in tf:
+                    if t_ini >= t_end:
+                        continue
+                    code_map[counter]= (t_ini, t_end)
+                    counter +=1
+            (ini_day, end_day) = code_map[trimester]
+            return df[(df['DELAI_PRESCRIPTION_SA'] >= ini_day) & (df['DELAI_PRESCRIPTION_SA'] <= end_day)]
         else:
             return df[df['TRIM_PRESCRIPTION_SA'] <= trimester]
 
@@ -730,19 +1061,37 @@ class EfemerisPipeline:
             for trim in trimesters:
                 self.logger.info(f"Processing trimester: {trim}")
 
-                text_df = self.text_generator.generate_prescription_text(
-                    df_prescription, language, trim
-                )
+                feat_methods = self.config.feature_methods if self.config.processing_mode == 'simple' else []
 
-                # Choose filename based on mode
-                if self.config.processing_mode == 'simple':
-                    filename = f'simple_txt_prescriptions_t{trim}_{language}.csv'
-                else:
-                    filename = f'cleaned_txt_prescriptions_t{"_window" if trim == -1 else trim}_{language}.csv'
+                if len(feat_methods) == 0: # Normal procedure
+                    text_df = self.text_generator.generate_prescription_text(
+                        df_prescription, language, trim
+                    )
 
-                output_path = Path(self.config.output_path) / filename
-                text_df.to_csv(output_path, sep=';', index=False)
-                self.logger.info(f"Saved prescription text to: {filename}")
+                    # Choose filename based on mode
+                    if self.config.processing_mode == 'simple':
+                        filename = f'simple_txt_prescriptions_t{trim}_{language}.csv'
+                    else:
+                        filename = f'cleaned_txt_prescriptions_t{"_window" if trim == -1 else trim}_{language}.csv'
+
+                    output_path = Path(self.config.output_path) / filename
+                    text_df.to_csv(output_path, sep=';', index=False)
+                    self.logger.info(f"Saved prescription text to: {filename}")
+                elif len(feat_methods) > 0:  # Process feature methods
+                    for ft_method in feat_methods:
+                        for perc in range(1,10):
+                            text_df = self.text_generator.generate_prescription_text_feature(
+                                df_prescription, language, trim, ft_method, perc
+                            )
+                            # Choose filename based on mode
+                            if self.config.processing_mode == 'simple':
+                                filename = f'simple_txt_prescriptions_t{trim}_{language}_ft_{ft_method}_{perc}.csv'
+                            else:
+                                filename = f'cleaned_txt_prescriptions_t{"_window" if trim == -1 else trim}_{language}_ft_{ft_method}_{perc}.csv'
+
+                            output_path = Path(self.config.output_path) / filename
+                            text_df.to_csv(output_path, sep=';', index=False)
+                            self.logger.info(f"Saved prescription text to: {filename}")
 
     def process_hospitalization_information(self):
         """Process and generate hospitalization information."""
@@ -790,7 +1139,7 @@ class EfemerisPipeline:
             total_days = df['DEB_GROSSESSE'] - df['DATE_LMP']
             df['NB_JOURS_DEB'] = total_days.dt.days.clip(lower=0)
 
-        return df
+        return dfmy_presc_path
 
     def _compute_hospitalization_features(self, df: pd.DataFrame) -> pd.DataFrame:
         """Compute additional features for hospitalization data."""
@@ -946,7 +1295,7 @@ class EfemerisPipeline:
         try:
             self.process_profile_information()
             self.process_prescription_information()
-            self.process_hospitalization_information()
+            # self.process_hospitalization_information()
             self.logger.info("Pipeline completed successfully!")
 
         except Exception as e:
@@ -957,27 +1306,44 @@ class EfemerisPipeline:
 def main():
     """Main entry point."""
     # Standard processing mode
-    print("Running in standard mode...")
-    config_standard = Config()
-    processor_standard = EfemerisPipeline(config_standard)
-    processor_standard.run()
+    # print("Running in standard mode...")
+    # config_standard = Config()
+    # processor_standard = EfemerisPipeline(config_standard)
+    # processor_standard.run()
 
     #  Simple mode (simplified markdown-style processing)
-    print("\nRunning in SIMPLE mode...")
-    config_simple = Config.for_simple()
-    processor_simple = EfemerisPipeline(config_simple)
-    processor_simple.run()
+    # print("\nRunning in SIMPLE mode...")
+    # config_simple = Config.for_simple()
+    # processor_simple = EfemerisPipeline(config_simple)
+    # processor_simple.run()
 
     # Example: Custom SIMPLE configuration
+
+    # Configuration use to create time-based intervals
+    print("\nRunning custom mode...")
+    selected_trimesters = [x for x in range(40, 75)] # All time windows
+    selected_trimesters = [x for x in range(75, 95)]  # All time windows
+    config_custom = Config.for_simple(
+        simple_trimesters=selected_trimesters  # All time windows
+    )
+    processor_custom = EfemerisPipeline(config_custom)
+    # processor_custom.process_profile_information() # We have already generated this one
+    processor_custom.process_prescription_information()
+
+
+    # Configuration used to create feature-based data
     # print("\nRunning custom mode...")
+    # selected_trimesters = [-3]
+    #
+    # feature_methods = ['mi_method', 'mrmr_method', 'rfe_method', 'variance_method']
     # config_custom = Config.for_simple(
-    #     output_path='/custom/output/path',
-    #     simple_profile_columns=['SEXE', 'AGE', 'ALCOOL'],  # Even more simplified
-    #     simple_trimesters=[1]  # Only first trimester
+    #     simple_trimesters=selected_trimesters,  # All time windows
+    #     feature_methods=feature_methods,
     # )
     # processor_custom = EfemerisPipeline(config_custom)
-    # processor_custom.process_profile_information()
+    # # processor_custom.process_profile_information() # We have already generated this one
     # processor_custom.process_prescription_information()
+
 
     # Example 2: Load from YAML with Simple overrides
     # config_yaml = Config.from_yaml('config.yaml')

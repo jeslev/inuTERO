@@ -1,0 +1,31 @@
+# Dataset configuration
+dataset_name: '/deepia/inutero/efemeris/data/efemeris_text_journal/ds_full_filter_t1'
+text_column: 'text'
+label_column: 'labels'
+
+# Model configuration
+model_name: 'microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext'
+max_length: 512
+
+# Training configuration
+learning_rate: 2e-6
+num_epochs: 10
+batch_size: 64
+gradient_accumulation_steps: 4
+warmup_ratio: 0.1
+weight_decay: 0.01
+fp16: true
+
+# Trainer configuration
+trainer_type: 'default'  # 'default' or 'weighted'
+early_stopping_patience: 3
+eval_steps_ratio: 1
+save_total_limit: 2
+resume_from_checkpoint: false
+
+# Data preprocessing
+balance_data: false
+
+# Output configuration
+output_dir: '/deepia/inutero/efemeris/expes_journal/g2_text'
+random_state: 42

@@ -1,0 +1,9 @@
+dataset_name: '/deepia/inutero/efemeris/data/efemeris_text_journal/ds_full_filter_t1'
+model_type: 'lr'
+n_trials: 250
+text_column: 'text'
+label_column: 'labels'
+balance_data: false
+balance_method: ''
+output_dir: '/deepia/inutero/efemeris/expes_journal/g1_text'
+random_state: 42

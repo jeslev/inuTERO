@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import torch
 from torch import nn
-from torch.utils.data import Dataset as TorchDataset
+from torch.utils.data import Dataset as TorchDataset, Sampler, DataLoader
 from datasets import Dataset, load_from_disk, DatasetDict
 from transformers import (
     AutoTokenizer,
@@ -38,7 +38,7 @@ os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
 
 # Global configuration
 RANDOM_STATE = 42
-access_token = "your_hf_token"
+access_token = ...
 
 @dataclass
 class GenerativeConfig(BaseConfig):
@@ -65,7 +65,7 @@ class GenerativeConfig(BaseConfig):
 
     # Quantization
     use_quantization: bool = True
-    quantization_type: str = "4bit"  # "4bit", "8bit", "none"
+    quantization_type: str = "none"  # "4bit", "8bit", "none"
 
     # PEFT configuration
     use_peft: bool = True
@@ -73,7 +73,8 @@ class GenerativeConfig(BaseConfig):
     lora_alpha: int = 32
     lora_dropout: float = 0.05
     target_modules: List[str] = field(default_factory=lambda: [
-        "q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "down_proj", "up_proj"
+        # "q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "down_proj", "up_proj"
+        "q_proj", "v_proj"
     ])
 
     # Training strategy
@@ -83,7 +84,7 @@ class GenerativeConfig(BaseConfig):
 
     # Data processing
     balance_data: bool = False
-    balance_method: str = "undersample"
+    balance_method: str = None
 
     # Early stopping
     early_stopping_patience: int = 3
@@ -134,6 +135,7 @@ class GenerativeDataProcessor:
         """Load and configure tokenizer."""
         tokenizer = AutoTokenizer.from_pretrained(
             self.config.model_name,
+            token=access_token,
             trust_remote_code=self.config.trust_remote_code
         )
 
@@ -225,6 +227,127 @@ class GenerativeDataProcessor:
 
 
 
+class AtLeastOnePositiveBatchSampler(Sampler):
+    """
+    Batch sampler that guarantees at least one positive example per batch.
+    Works with any dataset that has 'labels' as a list or np.ndarray.
+    """
+    def __init__(self, labels, batch_size: int, random_state: int = 42):
+        self.labels = np.array(labels)
+        self.batch_size = batch_size
+        self.random_state = random_state
+
+        # Indices for positives and negatives
+        self.pos_indices = np.where(self.labels == 1)[0]
+        self.neg_indices = np.where(self.labels == 0)[0]
+
+        if len(self.pos_indices) == 0:
+            raise ValueError("No positive samples found in labels!")
+
+        np.random.seed(self.random_state)
+
+    def __iter__(self):
+        pos_indices = np.random.permutation(self.pos_indices)
+        neg_indices = np.random.permutation(self.neg_indices)
+        pos_ptr, neg_ptr = 0, 0
+
+        while neg_ptr < len(neg_indices):
+            # Always take one positive
+            batch_pos = [pos_indices[pos_ptr % len(pos_indices)]]
+            pos_ptr += 1
+
+            # Fill the rest of the batch with negatives
+            batch_neg_count = self.batch_size - len(batch_pos)
+            batch_neg = neg_indices[neg_ptr:neg_ptr + batch_neg_count].tolist()
+            neg_ptr += batch_neg_count
+
+            # Combine and shuffle
+            batch = batch_pos + batch_neg
+            np.random.shuffle(batch)
+            yield batch
+
+    def __len__(self):
+        return int(np.ceil(len(self.labels) / self.batch_size))
+
+
+class BalancedPositiveRatioBatchSampler(Sampler):
+    """
+    Batch sampler that maintains a target ratio of positive samples per batch.
+    Falls back to at least one positive if ratio would result in 0 positives.
+    """
+
+    def __init__(self, labels, batch_size: int, positive_ratio: float = None,
+                 random_state: int = 42):
+        self.labels = np.array(labels)
+        self.batch_size = batch_size
+        self.random_state = random_state
+
+        # Indices for positives and negatives
+        self.pos_indices = np.where(self.labels == 1)[0]
+        self.neg_indices = np.where(self.labels == 0)[0]
+
+        if len(self.pos_indices) == 0:
+            raise ValueError("No positive samples found in labels!")
+
+        # Calculate positive ratio if not provided
+        if positive_ratio is None:
+            # Use dataset ratio, but cap it reasonably
+            dataset_ratio = len(self.pos_indices) / len(self.labels)
+            self.positive_ratio = min(dataset_ratio * 2, 0.5)  # 2x dataset ratio, max 50%
+        else:
+            self.positive_ratio = positive_ratio
+
+        # Calculate number of positives per batch
+        self.n_pos_per_batch = max(1, int(self.batch_size * self.positive_ratio))
+        self.n_neg_per_batch = self.batch_size - self.n_pos_per_batch
+
+        print(f"Batch sampler: {self.n_pos_per_batch} positives + "
+              f"{self.n_neg_per_batch} negatives per batch "
+              f"({self.positive_ratio * 100:.1f}% positive ratio)")
+
+        np.random.seed(self.random_state)
+
+    def __iter__(self):
+        pos_indices = np.random.permutation(self.pos_indices)
+        neg_indices = np.random.permutation(self.neg_indices)
+        pos_ptr, neg_ptr = 0, 0
+
+        while neg_ptr < len(neg_indices):
+            # Take n_pos_per_batch positives (with wrapping)
+            batch_pos = []
+            for _ in range(self.n_pos_per_batch):
+                batch_pos.append(pos_indices[pos_ptr % len(pos_indices)])
+                pos_ptr += 1
+
+            # Take n_neg_per_batch negatives
+            batch_neg = neg_indices[neg_ptr:neg_ptr + self.n_neg_per_batch].tolist()
+            neg_ptr += len(batch_neg)
+
+            # If we don't have enough negatives for a full batch, stop
+            if len(batch_neg) < self.n_neg_per_batch:
+                break
+
+            # Combine and shuffle
+            batch = batch_pos + batch_neg
+            np.random.shuffle(batch)
+            yield batch
+
+    def __len__(self):
+        return len(self.neg_indices) // self.n_neg_per_batch
+
+class MyTrainerBatch(Trainer):
+    def get_train_dataloader(self):
+        return DataLoader(
+            self.train_dataset,
+            batch_sampler=BalancedPositiveRatioBatchSampler(
+                labels=self.train_dataset.labels,
+                batch_size=self.args.train_batch_size,
+                # positive_ratio=0.024,
+                positive_ratio=0.2,
+            ),
+            collate_fn=self.data_collator
+        )
+
 
 class GenerativeModelLoader:
     """Handle model loading with quantization and PEFT."""
@@ -299,6 +422,10 @@ class GenerativeModelLoader:
         # Load model
         model = AutoModelForSequenceClassification.from_pretrained(
             self.config.model_name,
+            attn_implementation="flash_attention_2",
+            token=access_token,
+            # trust_remote_code=True,
+            # local_files_only=True
             **model_kwargs
         )
         model.config.pad_token_id = tokenizer.pad_token_id
@@ -307,6 +434,7 @@ class GenerativeModelLoader:
         if self.config.use_peft:
             peft_config = self._get_peft_config()
             model = get_peft_model(model, peft_config)
+            # model.enable_input_require_grads()
             model.gradient_checkpointing_enable()
             model.config.use_cache = False
 
@@ -391,14 +519,14 @@ class GenerativeTrainer:
         eval_steps = max(int(steps_per_epoch * self.config.eval_steps_ratio), 1)
 
         model_name_safe = self.config.model_name.replace("/", "_")
-        output_dir = Path(self.config.output_dir) / "checkpoints" / f"{model_name_safe}_{hash(str(self.config))}"
+        output_dir = Path(self.config.output_dir) / "checkpoints" / f"{model_name_safe}_lr_{self.config.learning_rate}"
 
         return TrainingArguments(
             output_dir=str(output_dir),
             eval_strategy="steps",
             eval_steps=eval_steps,
             save_steps=eval_steps,
-            save_total_limit=self.config.save_total_limit,
+            save_total_limit=None, #self.config.save_total_limit,
             per_device_train_batch_size=self.config.batch_size,
             per_device_eval_batch_size=self.config.batch_size,
             gradient_accumulation_steps=self.config.gradient_accumulation_steps,
@@ -410,10 +538,10 @@ class GenerativeTrainer:
             bf16=True,
             logging_steps=50,
             load_best_model_at_end=True,
-            metric_for_best_model="auroc",
+            metric_for_best_model="auprc",
             greater_is_better=True,
             report_to=[],
-            dataloader_num_workers=4,
+            dataloader_num_workers=8,
             dataloader_pin_memory=True,
             gradient_checkpointing=True,
         )
@@ -425,9 +553,6 @@ class GenerativeTrainer:
 
         # Update tokenizer in data processor
         self.data_processor.tokenizer = tokenizer
-
-
-
         # Setup training
         training_args = self._setup_training_args(len(datasets['train']))
 
@@ -436,10 +561,20 @@ class GenerativeTrainer:
         data_collator = self.data_processor.get_data_collator()
         callbacks = [EarlyStoppingCallback(early_stopping_patience=self.config.early_stopping_patience)]
 
-        trainer = FocalLossTrainer(
-            use_focal_loss=self.config.use_focal_loss,
-            focal_alpha=self.config.focal_alpha,
-            focal_gamma=self.config.focal_gamma,
+        # trainer = FocalLossTrainer(
+        #     use_focal_loss=self.config.use_focal_loss,
+        #     focal_alpha=self.config.focal_alpha,
+        #     focal_gamma=self.config.focal_gamma,
+        #     model=model,
+        #     args=training_args,
+        #     train_dataset=datasets['train'],
+        #     eval_dataset=datasets['val'] if 'val' in datasets else None,
+        #     compute_metrics=compute_metrics_fn,
+        #     data_collator=data_collator,
+        #     callbacks=callbacks,
+        # )
+
+        trainer = MyTrainerBatch(
             model=model,
             args=training_args,
             train_dataset=datasets['train'],
@@ -478,7 +613,7 @@ class GenerativeTrainer:
         results = {}
         predictions_data = {}
 
-        for split in ['val', 'test']:
+        for split in ['test']:
             if split not in datasets:
                 continue
 
